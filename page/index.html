@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Build Tracker</title>
+<meta name="claude:search" content="Build Tracker for a software project that is built with Claude. Home shows what waits for the owner: releases to check, questions and the next batch. It lists every batch and release with status, blockers and proof, and has one search, filters, a review queue and copy-ready builder prompts. It works like a project roadmap, kanban board and release checklist in one page.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="top"><div class="wrap top-row">
+  <h1 id="page-title">Build Tracker</h1>
+  <label class="find"><span class="sr">Search everything</span><input id="search" type="search" placeholder="Search releases, batches, notes, proof, PR 12" autocomplete="off"></label>
+  <details class="menu" id="more"><summary>More</summary><div class="menu-box">
+    <button data-act="export">Export backup</button>
+    <label class="btn">Import backup<input id="import" type="file" accept=".json" hidden></label>
+    <button data-act="legend">What the words mean</button>
+    <p id="save-state" role="status">Loading</p></div></details>
+</div>
+<nav class="wrap tabs" aria-label="Pages"><a href="#home">Home</a><a href="#batches">Batches</a><a href="#releases">Releases</a><a href="#questions">Questions</a></nav></header>
+<main id="main"><p id="load-status" class="wrap" role="status">Loading the Build Tracker</p></main>
+<aside id="panel" role="dialog" aria-modal="false" aria-labelledby="panel-title" hidden></aside>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="settings.js"></script><script src="plan.js"></script><script src="prompts.js"></script><script src="loader.js"></script></body></html>
