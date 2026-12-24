@@ -2,10 +2,13 @@
 
 A private web page that tracks what you build with Claude. It runs as an artifact on claude.ai, so you can open it on your computer and your phone.
 
+<img src="docs/home.png" alt="The Home page with the sample plan" width="800">
+
 - **Home** shows what waits for you: releases to check, questions to answer and the next batch.
 - **Batches** groups the work. You start a batch, and later you accept it.
 - **Releases** lists every piece of work, with its status, proof and what it waits for.
 - **Questions** is where Claude asks and you answer.
+- **Data sources** keeps one card for each tool your project uses: its links, login name, IDs, key names and end dates. It links to your password manager and never holds a password or key value.
 - Each release has prompts that you copy into Claude Code.
 
 One rule holds it together: Claude builds and adds proof, but **only you set a release to Done**. You start each batch, accept each release, then accept the batch.
@@ -32,6 +35,15 @@ If you open `page/index.html` on your computer, you can look around, but nothing
 | `page/prompts.js` | Fills in the prompt texts from the settings |
 | `page/loader.js` | Loads and saves the data. The note at the top is the guide for Claude |
 | `page/app.js`, `page/style.css`, `page/index.html` | The page itself |
+| `docs/home.png` | The picture in this file |
+
+## Data sources and your password manager
+
+Press **Data sources**, then **Add source**. Each card can hold the start page, domain, login name, IDs, status, last check and the names of the keys, with what each key can do and when it ends.
+
+Keep the secrets in a password manager, such as Bitwarden or 1Password. On the card, save only the link to the saved item. The page is not connected to your password manager.
+
+The page refuses text that looks like a password, key or token, but it cannot find every one. Check what you type.
 
 ## Change the settings
 
@@ -68,6 +80,7 @@ The plan and the progress are in the database of the page, not in the files. Cla
 | `progress/{id}` | Its state | `status`, `links` (such as `pr:12` or `issue:3`), `evidence`, `notes`, `urgent`, `check` |
 | `questions/{id}` | One question | `num`, `title`, `text`, `why`, `release`, `options` (list of `key` and `text`), `recommended`, `askedAt`. You add `answer`, `answerText` and `answeredAt`. Claude adds `readAt` |
 | `meta/runsheet` | The batches | `batches`: a list of `name`, `goal`, `ids`, `startedAt`, `acceptedAt` |
+| `sources/{id}` | One data source | `name`, `order`, `start`, `domain`, `login`, `ids` (list of `label` and `value`), `keys` (list of `name`, `can`, `where` and `ends`), `manager` (a link), `state` (`connected`, `fix` or `off`), `lastCheck`, `loaded`, `notes`. Never a password, key value or token |
 | `steps/{id}` | Prompt steps you ticked | Written by the page |
 | `meta/settings`, `meta/seen` | The page's own memory | Written by the page |
 | `meta/personal` | Your notes and reminders | Private. Claude does not read or write it |
@@ -95,11 +108,15 @@ The rules for Claude:
 ## Back up and restore
 
 - **Back up:** More > Export backup. You get a file such as `my-project-build-tracker-backup-2026-01-15.json`. If your browser blocks the file, the page copies the backup instead. Paste it into a `.json` file.
-- **Restore:** More > Import backup. The page asks before it changes anything, and warns you if the file is from another project. It replaces every card, batch, question and note that is in the file. Cards that are not in the file stay.
+- **Restore:** More > Import backup. The page asks before it changes anything, and warns you if the file is from another project. It replaces every card, batch, question, data source and note that is in the file. Cards that are not in the file stay.
 - The backup includes your private notes. Keep the file private.
 
 ## Who can see it
 
-A new artifact is private to you. If you share it, those people can read everything in it, **including My notes and My reminders**. They cannot change anything, because only the owner can write.
+A new artifact is private to you. If you share it, those people can read everything in it, **including My notes, My reminders and Data sources**. They cannot change anything, because only the owner can write.
 
 Do not put passwords, keys or customer data in the tracker.
+
+## License
+
+[MIT](LICENSE). You can use, change and share it.

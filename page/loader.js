@@ -8,6 +8,9 @@
                     check: {where, first, do: [steps], see, new: true}, or {none: 'why there is nothing to look at'}
    questions/{id}   {num: 'Q1', title, text, why, release: id, options: [{key: 'A', text}], recommended: 'A', askedAt: ISO time}
                     The owner adds answer, answerText and answeredAt. After you read an answer, add readAt.
+   sources/{id}     One data source. {name, order, start, domain, login, ids: [{label, value}], keys: [{name, can, where, ends}],
+                    manager, state: 'connected' | 'fix' | 'off', lastCheck, loaded, notes}. Dates are YYYY-MM-DD.
+                    Never write a password, key value, token or recovery code here. manager is only a link to the saved item.
    meta/runsheet    {batches: [{name: 'Batch 1 · Short name', goal, ids: [release ids in order], startedAt, acceptedAt}]}
    steps/{id}       Prompt steps that the owner ticked. meta/settings, meta/seen: the page writes them.
    meta/personal    PRIVATE notes and reminders of the owner. Never read or write it.
@@ -19,7 +22,7 @@
    HOW THE PAGE SAVES: T.commit(path, change) runs the change on the copy here, then again on the newest saved copy, and saves that.
    So the work of another session is not erased, and fields this page does not know stay as they are. */
 {
-  const COLLECTIONS = ['plan', 'progress', 'steps', 'meta', 'questions'];
+  const COLLECTIONS = ['plan', 'progress', 'steps', 'meta', 'questions', 'sources'];
   const server = new Map();           // path -> newest saved copy
   const pending = new Map();          // path -> [change, ...] not saved yet
   const listeners = [];

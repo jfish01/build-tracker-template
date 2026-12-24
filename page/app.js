@@ -1,6 +1,6 @@
 'use strict';
 /* The screens. All data comes from T (loader.js). All prompts come from PROMPTS (prompts.js).
-   Pages: #home #batches #releases #questions. An open card is #card-ID. */
+   Pages: #home #batches #releases #questions #sources. An open card is #card-ID. */
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const CFG = window.SETTINGS;
@@ -138,11 +138,13 @@ function searchPage() {
   const items = M.order.filter(i => hit(itemText(i))).sort((a, b) => Number(isId(b)) - Number(isId(a)));
   const batches = M.batches.filter(b => hit((b.name + ' \n ' + shortBatch(b.name) + ' \n ' + b.goal + ' \n ').toLowerCase()));
   const questions = M.questions.filter(q => hit([q.id, q.num, q.title, q.text, q.why, q.answerText, q.release].join(' \n ').toLowerCase()));
-  const total = items.length + batches.length + questions.length;
+  const sources = srcAll().filter(s => !s.removed && hit([s.name, s.start, s.domain, s.login, s.loaded, s.notes, SRC_STATES[s.state], ...s.ids.flatMap(x => [x.label, x.value]), ...s.keys.flatMap(k => [k.name, k.can, k.where])].join(' \n ').toLowerCase()));
+  const total = items.length + batches.length + questions.length + sources.length;
   return '<div class="wrap page"><div class="head"><h2>' + (total ? plural(total, 'result') : 'No results') + '</h2><button data-act="clear-search">Clear search</button></div>' +
     (total ? '' : '<p>Try fewer words, a release code, or a number such as PR 12.</p>') +
     (batches.length ? '<h3>Batches</h3><ul class="rows">' + batches.map(b => '<li><button class="link strong" data-act="show-batch" data-i="' + b.index + '">' + mark(b.name) + '</button><p class="snip">' + mark(b.goal) + '</p></li>').join('') + '</ul>' : '') +
     (questions.length ? '<h3>Questions</h3><ul class="rows">' + questions.map(q => '<li><a href="#questions" data-act="clear-search">' + mark((q.num || q.id) + ' ' + (q.title || q.text)) + '</a></li>').join('') + '</ul>' : '') +
+    (sources.length ? '<h3>Data sources</h3><ul class="rows">' + sources.map(s => '<li><a href="#sources" data-act="clear-search">' + mark(s.name) + '</a></li>').join('') + '</ul>' : '') +
     (items.length ? '<h3>Releases</h3><ul class="rows">' + items.map(i => row(i, snippet(i, terms))).join('') + '</ul>' : '') + '</div>';
 }
 
@@ -343,6 +345,138 @@ function questionsPage() {
     (done.length ? fold('answered', false, 'Answered (' + done.length + ')', done.map(questionCard).join(''), 'group') : '') + '</div>';
 }
 
+/* ---------- Data sources ---------- */
+/* One saved document for each tool: sources/{id} = {name, order, start, domain, login, ids: [{label, value}], keys: [{name, can, where, ends}],
+   manager, state, lastCheck, loaded, notes, updatedAt, removed}. Dates are YYYY-MM-DD. A key's end date can be "none". An empty field shows as "To fill in".
+   Never save the value of a password, key or token here. */
+const SRC_STATES = {connected: 'Connected', fix: 'Needs a fix', off: 'Not connected'};
+const SRC_TONE = {connected: 'done', fix: 'check', off: 'hold'};
+const SRC_TEXT = ['name', 'start', 'domain', 'login', 'manager', 'state', 'lastCheck', 'loaded', 'notes'];
+const srcList = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
+let srcEdit = null, srcRemove = null;  // srcEdit = {id, isNew, was, data}: the open form
+/* Returns why a value looks like a secret, or ''. It cannot find every secret. */
+function secretIn(value, isNote = false) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  if (/\bxox[a-z]-|\bxapp-|\bxoxe\.|\bya29\.|\b1\/\/0|GOCSPX-|\bpat-[a-z]{2,}\d*-|\bATATT|\bATCTT|\bgh[a-z]_\w{10}|\bgithub_pat_|\bsk-[\w-]{10}|\bAKIA\w{12}|\bAIza[\w-]{20}|-----BEGIN|\beyJ[\w-]{10,}|\b00D\w{9,15}!|\b3MVG\w{10}|hooks\.slack\.com\/(services|workflows|triggers)\//.test(text)) return 'It looks like a key or a token.';
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^\/\s]*:[^\/\s]*@/i.test(text)) return 'The link has a password in it.';
+  if (/[?&#;](sid|sig|signature|auth|code|key|password|passwd|pwd|secret|token|[a-z_-]*(token|secret|api_?key))=[^&\s]/i.test(text)) return 'The link has a key or a token in it.';
+  const named = /\b(pass(?:word|code|phrase)?|pwd|token|(?:client |api |private )?secret|(?:api|private|secret)[ _-]?key|(?:recovery|backup) codes?)\s*(?:([:=])\s*|\s+is\s+)(\S+)/i.exec(text);
+  if (named && !/^(\d{4}-\d\d-\d\d|bitwarden|saved|stored|kept|expired|expires|ends|unknown|missing|none|not|in|on|the|see|to|wrong|right|old|new)\b/i.test(named[3]) && (named[2] ? named[3].length > 3 : /\d/.test(named[3]))) return 'It looks like a password, a key or a code.';
+  if (!isNote && /^([a-z]{4} ){3}[a-z]{4}$/.test(text)) return 'It looks like an app password.';
+  if (/^(\d{4} ?\d{4}[\s,]+){2,}\d{4} ?\d{4}$/.test(text)) return 'It looks like a list of recovery codes.';
+  const words = text.split(/\s+/);
+  for (let w of words) {
+    if (/^https?:\/\//i.test(w) || /^[^@\s]+@[a-z0-9.-]+\.[a-z]{2,}[.,;]?$/i.test(w) || /\.apps\.googleusercontent\.com$/.test(w)) continue;
+    if (words.length > 1) w = w.replace(/^["'(]+|["').,;:!?]+$/g, '');
+    if (w.length >= 8 && !/[\/\\]/.test(w) && /[a-z]/.test(w) && /[A-Z]/.test(w) && /\d/.test(w) && /[!@#$%^&*?+=~]/.test(w)) return 'It looks like a password.';
+    for (const part of w.split(/[-_.\/\\:]/)) {
+      const turns = (part.match(/[a-z](?=\d)|\d(?=[a-z])/gi) || []).length, humps = (part.match(/[a-z][A-Z]/g) || []).length;
+      if ((part.length >= 20 && turns >= 3) || (part.length >= 24 && humps >= 6)) return 'It looks like a key or a token.';
+    }
+  }
+  return '';
+}
+/* Returns a safe http or https address, or ''. */
+function webLink(value) {
+  let text = String(value ?? '').trim();
+  if (!text || /\s/.test(text)) return '';
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) text = 'https://' + text;
+  try { const u = new URL(text); return /^https?:$/.test(u.protocol) && !u.username && !u.password && (u.hostname.includes('.') || u.hostname === 'localhost') ? u.href : ''; } catch { return ''; }
+}
+const hostOf = v => { const u = webLink(v); return u ? new URL(u).host : ''; };
+const srcDay = v => /^\d{4}-\d\d-\d\d$/.test(v || '') ? new Date(v + 'T12:00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}) : '';
+const srcById = id => { const s = T.get('sources/' + id); return s ? {...s, id, ids: srcList(s.ids), keys: srcList(s.keys)} : null; };
+const srcAll = () => T.ids('sources').map(srcById).filter(s => s?.name).sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || String(a.name).localeCompare(String(b.name)));
+/* The first problem in a field, in plain words, or ''. path is a field name, or ids.0.value, or keys.0.name. */
+function srcProblem(data, path) {
+  const [list, at, key] = path.split('.'), value = String((key ? data[list][at]?.[key] : data[path]) ?? '').trim();
+  if (!value) return path === 'name' ? 'Write the name of the tool.' : key === 'name' && ['can', 'where', 'ends'].some(k => data.keys[at][k]) ? 'Write the name of the key.' : key === 'label' && data.ids[at].value ? 'Write what this ID is.' : '';
+  const secret = secretIn(value, path === 'notes') || (key === 'value' && /pass(word|code)|secret|token|(api|private) ?key|(recovery|backup) code/i.test(data.ids[at].label || '') ? 'A password, key or token does not belong here.' : '');
+  if (secret) return secret + ' It is not saved. Keep it in your password manager.';
+  if ((path === 'start' || path === 'manager') && !webLink(value)) return 'Use a link that starts with https:// or http://.';
+  if (path === 'domain' && !hostOf(value)) return 'Write a domain, for example example.com.';
+  return '';
+}
+const srcPaths = d => [...SRC_TEXT, ...d.ids.flatMap((x, n) => ['ids.' + n + '.label', 'ids.' + n + '.value']), ...d.keys.flatMap((x, n) => ['name', 'can', 'where', 'ends'].map(k => 'keys.' + n + '.' + k))];
+const srcFieldId = path => 'src-' + path.replace(/\./g, '-');
+function srcGaps(s) {
+  return ['start', 'domain', 'login', 'manager', 'state', 'lastCheck', 'loaded'].filter(k => !s[k]).length + s.ids.filter(x => !x.value).length + (s.keys.length ? s.keys.reduce((n, k) => n + ['can', 'where', 'ends'].filter(f => !k[f]).length, 0) : 1);
+}
+function sourceCard(s) {
+  if (srcEdit?.id === s.id) return sourceForm();
+  const gap = (path, what) => '<button class="gap-fill" data-act="src-edit" data-id="' + esc(s.id) + '" data-path="' + path + '" aria-label="Fill in: ' + esc(what) + '">To fill in</button>';
+  const line = (k, v, path) => '<div><dt>' + esc(k) + '</dt><dd>' + (v || gap(path, k)) + '</dd></div>';
+  const out = (v, label) => { const u = webLink(v); return !v ? '' : u ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(u) + '">' + esc(label || v) + '</a>' : esc(v) + ' <small>This is not a safe link.</small>'; };
+  const start = webLink(s.start), gaps = srcGaps(s), state = SRC_STATES[s.state], t = today(), soon = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  const ends = (k, n) => k.ends === 'none' ? 'No end date' : !srcDay(k.ends) ? 'Ends: ' + gap('keys.' + n + '.ends', k.name + ' end date') : k.ends < t ? '<b class="over">Ended ' + srcDay(k.ends) + '</b>' : k.ends <= soon ? '<b class="over">Ends soon, ' + srcDay(k.ends) + '</b>' : 'Ends ' + srcDay(k.ends);
+  return '<details class="source" id="source-' + esc(s.id) + '" data-key="source-' + esc(s.id) + '"' + (isOpen('source-' + s.id, true) ? ' open' : '') + '><summary><span class="batch-name">' + esc(s.name) + '</span>' + (state ? '<span class="pill ' + SRC_TONE[s.state] + '">' + state + '</span>' : '<span class="pill">Status to fill in</span>') + '<span class="batch-state">' + (gaps ? plural(gaps, 'field') + ' to fill in' : 'Complete') + '</span>' +
+    (start ? '<a class="btn primary" target="_blank" rel="noopener noreferrer" href="' + esc(start) + '" aria-label="Open ' + esc(s.name) + '">Open</a>' : '') + '</summary><div class="source-body"><div class="source-cols"><dl>' +
+    line('Start page', out(s.start), 'start') + line('Domain', out(s.domain), 'domain') + line('Login', esc(s.login), 'login') + s.ids.map((x, n) => line(x.label || 'ID', esc(x.value), 'ids.' + n + '.value')).join('') + line('Password manager', out(s.manager, 'Open the saved item'), 'manager') +
+    line('Last check', srcDay(s.lastCheck), 'lastCheck') + line('Data loaded', esc(s.loaded), 'loaded') + '</dl><section><h3>Keys</h3>' +
+    (s.keys.length ? '<ul class="plain keys">' + s.keys.map((k, n) => '<li><code>' + esc(k.name) + '</code><p class="facts">' + [k.can ? esc(k.can) : 'Can do: ' + gap('keys.' + n + '.can', k.name + ' can do'), k.where ? esc(k.where) : 'Saved in: ' + gap('keys.' + n + '.where', k.name + ' saved in'), ends(k, n)].join('<i></i>') + '</p></li>').join('') + '</ul>' : '<p>' + gap('add-key', 'Keys') + '</p>') + '</section></div>' +
+    (s.notes ? '<h3>Notes</h3>' + String(s.notes).split(/\n+/).map(p => '<p>' + esc(p) + '</p>').join('') : '') +
+    (srcRemove === s.id ? '<div class="call bad" role="alertdialog" aria-label="Remove ' + esc(s.name) + '"><p>Remove <b>' + esc(s.name) + '</b> from this page? Nothing changes in the tool. You can put it back later.</p><div class="acts"><button class="primary" id="src-remove-yes" data-act="src-remove-yes" data-id="' + esc(s.id) + '">Remove</button><button data-act="src-remove-no">Keep it</button></div></div>' :
+      '<div class="acts"><button data-act="src-edit" data-id="' + esc(s.id) + '" data-path="name">Edit</button><button data-act="src-remove" data-id="' + esc(s.id) + '">Remove</button>' + (s.updatedAt ? '<small>Changed ' + esc(when(s.updatedAt)) + '</small>' : '') + '</div>') + '</div></details>';
+}
+function sourceForm() {
+  const d = srcEdit.data;
+  const err = path => { const p = (srcEdit.shown.has(path) && srcProblem(d, path)) || ''; return '<small class="field-bad" id="' + srcFieldId(path) + '-bad" role="alert">' + esc(p) + '</small>'; };
+  const get = path => { const [l, n, k] = path.split('.'); return k ? d[l][n][k] || '' : d[path] || ''; };
+  const at = path => ' id="' + srcFieldId(path) + '" data-src="' + path + '" aria-describedby="' + srcFieldId(path) + '-bad" autocomplete="off"';
+  const field = (path, label, hint = '', type = 'text', max = 300) => '<div><label>' + label + '<input type="' + type + '"' + at(path) + ' maxlength="' + max + '" placeholder="' + esc(hint) + '" value="' + esc(get(path)) + '"></label>' + err(path) + '</div>';
+  return '<form class="source source-form" id="source-form" data-form="source" novalidate><h3>' + (srcEdit.isNew ? 'Add a source' : 'Edit ' + esc(srcEdit.was.name)) + '</h3><p class="call">Do not type a password, a key value, a token, a client secret or a recovery code here.</p><div class="form-grid">' +
+    field('name', 'Tool', 'For example Zendesk', 'text', 80) + '<div><label>Status<select' + at('state') + '><option value="">To fill in</option>' + Object.entries(SRC_STATES).map(([k, v]) => '<option value="' + k + '"' + (d.state === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label></div>' +
+    field('start', 'Start page', 'https://', 'text', 2000) + field('domain', 'Domain', 'example.com') + field('login', 'Login email or username') + field('manager', 'Password manager link', 'https://', 'text', 2000) + field('lastCheck', 'Last check', '', 'date') + field('loaded', 'Data loaded', 'For example 120 records') + '</div>' +
+    '<fieldset><legend>IDs</legend>' + d.ids.map((x, n) => '<div class="form-row two-in">' + field('ids.' + n + '.label', 'What it is', 'Org ID, site, project', 'text', 60) + field('ids.' + n + '.value', 'Value') + '<button type="button" data-act="src-drop" data-list="ids" data-n="' + n + '" aria-label="Remove this ID">Remove</button></div>').join('') + '<button type="button" id="src-add-ids" data-act="src-add" data-list="ids">Add an ID</button></fieldset>' +
+    '<fieldset><legend>Keys: names only, never the value</legend>' + d.keys.map((k, n) => '<div class="form-row">' + field('keys.' + n + '.name', 'Key name', '', 'text', 120) + field('keys.' + n + '.can', 'What it can do', 'Read, write') + field('keys.' + n + '.where', 'Where it is saved') +
+      '<div><label>End date<input type="date"' + at('keys.' + n + '.ends') + ' value="' + esc(k.ends === 'none' ? '' : k.ends || '') + '"' + (k.ends === 'none' ? ' disabled' : '') + '></label><label class="tick"><input type="checkbox" id="src-none-' + n + '" data-none="' + n + '"' + (k.ends === 'none' ? ' checked' : '') + '> No end date</label></div><button type="button" data-act="src-drop" data-list="keys" data-n="' + n + '" aria-label="Remove this key">Remove</button></div>').join('') + '<button type="button" id="src-add-keys" data-act="src-add" data-list="keys">Add a key</button></fieldset>' +
+    '<label>Notes<textarea' + at('notes') + ' rows="3" maxlength="4000">' + esc(d.notes || '') + '</textarea></label>' + err('notes') + '<div class="acts"><button class="primary">Save</button><button type="button" data-act="src-cancel">Cancel</button></div></form>';
+}
+function sourcesPage() {
+  const all = srcAll(), on = all.filter(s => !s.removed), gone = all.filter(s => s.removed);
+  return '<div class="wrap page"><div class="head"><h2>Data sources</h2>' + (srcEdit?.isNew ? '' : '<button data-act="src-new">Add source</button>') + '</div>' +
+    '<p class="call"><b>No secrets on this page.</b> Keep passwords, key values, tokens, client secrets and recovery codes in your password manager. Save only the link to the item here. The page stops text that looks like a secret, but it cannot find every one.</p>' +
+    (srcEdit?.isNew ? sourceForm() : '') + (on.length ? on.map(sourceCard).join('') : srcEdit ? '' : '<p>No data source yet. Use Add source to make the first card.</p>') +
+    (gone.length ? fold('sources-gone', false, 'Removed (' + gone.length + ')', '<ul class="plain">' + gone.map(s => '<li>' + esc(s.name) + ' <button class="small" data-act="src-back" data-id="' + esc(s.id) + '">Put back</button></li>').join('') + '</ul>', 'group') : '') + '</div>';
+}
+function srcOpen(id, path) {
+  if (srcEdit) { toast('Save or cancel the open form first.'); $('#source-form')?.scrollIntoView({block: 'start'}); return; }
+  const s = id ? srcById(id) : {name: '', ids: [], keys: []}, copyOf = () => ({...Object.fromEntries(SRC_TEXT.map(k => [k, String(s[k] ?? '')])), ids: s.ids.map(x => ({...x})), keys: s.keys.map(x => ({...x}))});
+  srcEdit = {id, isNew: !id, was: copyOf(), data: copyOf(), shown: new Set()}; srcRemove = null;
+  if (path === 'add-key') { srcEdit.data.keys.push({name: '', can: '', where: '', ends: ''}); path = 'keys.0.name'; }
+  draw(); $('#source-form').scrollIntoView({block: 'start'}); document.getElementById(srcFieldId(path || 'name'))?.focus();
+}
+function srcCheck(path) { srcEdit.shown.add(path); const el = document.getElementById(srcFieldId(path) + '-bad'), p = srcProblem(srcEdit.data, path); if (el) el.textContent = p; return p; }
+/* A new error line moves the buttons, so during a click it waits until the click is done. */
+function srcLater(path) {
+  const run = () => { if (srcEdit && document.getElementById(srcFieldId(path))) srcCheck(path); };
+  if (document.querySelector('button:active, label:active')) addEventListener('pointerup', () => setTimeout(run), {once: true}); else run();
+}
+function srcSave() {
+  const {id, isNew, was, data} = srcEdit, bad = srcPaths(data).filter(srcCheck);
+  if (bad.length) { document.getElementById(srcFieldId(bad[0]))?.focus(); toast('Not saved. ' + plural(bad.length, 'field') + ' to correct.'); return; }
+  const tidy = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), next = {...tidy(data), ids: data.ids.map(tidy).filter(x => x.label || x.value), keys: data.keys.map(tidy).filter(x => x.name)};
+  for (const k of ['start', 'manager']) if (next[k]) next[k] = webLink(next[k]);
+  if (next.domain) next.domain = hostOf(next.domain);
+  if (srcAll().some(s => s.id !== id && !s.removed && s.name.toLowerCase() === next.name.toLowerCase())) { toast('Not saved. A source with this name is already here.'); return; }
+  const changed = Object.keys(next).filter(k => JSON.stringify(next[k]) !== JSON.stringify(was[k])), known = T.ids('sources');
+  if (!isNew && !changed.length) { srcEdit = null; draw(); return toast('Nothing changed.'); }
+  let at = id;
+  if (isNew) { const base = next.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'source'; at = base; for (let n = 2; known.includes(at); n++) at = base + '-' + n; }
+  const order = Math.max(0, ...srcAll().map(s => s.order || 0)) + 1;
+  srcEdit = null;
+  if (!T.commit('sources/' + at, d => { for (const k of changed) d[k] = JSON.parse(JSON.stringify(next[k])); if (isNew) d.order ??= order; d.updatedAt = now(); })) { srcEdit = {id, isNew, was, data, shown: new Set()}; draw(); return toast('Not saved. Reload the page and try again.'); }
+  ui.open['source-' + at] = true; remember(); draw(); document.getElementById('source-' + at)?.scrollIntoView({block: 'nearest'}); toast(next.name + ' is saved.');
+}
+/* What a page reload may keep: the open form, without a field that looks like a secret. */
+function srcKeep() {
+  if (!srcEdit) return null;
+  const data = JSON.parse(JSON.stringify(srcEdit.data));
+  for (const path of srcPaths(data)) { const [l, n, k] = path.split('.'); if (secretIn(k ? data[l][n][k] : data[path]) || (k === 'value' && srcProblem(data, path))) { if (k) data[l][n][k] = ''; else data[path] = ''; } }
+  return {id: srcEdit.id, isNew: srcEdit.isNew, was: srcEdit.was, data};
+}
+
 /* ---------- the card ---------- */
 const TABS = {summary: 'Summary', build: 'Build', plan: 'Plan', notes: 'Notes'};
 function whatToCheck(i) {
@@ -430,13 +564,13 @@ let drawn = false;
 function draw(keep = true) {
   buildModel();
   const focus = document.activeElement, id = focus?.id, sel = id && 'selectionStart' in focus && /^(text|search|textarea)$/.test(focus.type) ? [focus.selectionStart, focus.selectionEnd] : null;
-  const y = scrollY, pages = {home: homePage, batches: batchesPage, releases: releasesPage, questions: questionsPage};
-  $('#main').innerHTML = (T.readOnly ? '<p class="wrap call bad">The saved data did not load, so this page saves nothing. Reload the page to try again. If you opened the file on your computer, publish it first: see STARTER-PROMPT.md.</p>' : '') + (pendingImport ? '<div class="wrap call bad"><p>Put back the saved data from <b>' + esc(pendingImport.name) + '</b>? It replaces every card, batch, question and note that is in the file, on every device. Cards that are not in the file stay.</p>' + (pendingImport.raw.project !== CFG.project ? '<p><b>This backup is from another project: ' + esc(pendingImport.raw.project || 'no name') + '.</b></p>' : '') + '<div class="acts"><button class="primary" data-act="import-yes">Put back this backup</button><button data-act="import-no">Cancel</button></div></div>' : '') + (legendOpen ? legend() : '') + (query.trim() ? searchPage() : pages[page]());
+  const y = scrollY, pages = {home: homePage, batches: batchesPage, releases: releasesPage, questions: questionsPage, sources: sourcesPage};
+  $('#main').innerHTML = (T.readOnly ? '<p class="wrap call bad">The saved data did not load, so this page saves nothing. Reload the page to try again. If you opened the file on your computer, publish it first: see STARTER-PROMPT.md.</p>' : '') + (pendingImport ? '<div class="wrap call bad"><p>Put back the saved data from <b>' + esc(pendingImport.name) + '</b>? It replaces every card, batch, question, data source and note that is in the file, on every device. Cards that are not in the file stay.</p>' + (pendingImport.raw.project !== CFG.project ? '<p><b>This backup is from another project: ' + esc(pendingImport.raw.project || 'no name') + '.</b></p>' : '') + '<div class="acts"><button class="primary" data-act="import-yes">Put back this backup</button><button data-act="import-no">Cancel</button></div></div>' : '') + (legendOpen ? legend() : '') + (query.trim() ? searchPage() : pages[page]());
   drawPanel(keep);
   for (const a of document.querySelectorAll('.tabs a')) {
     const name = a.getAttribute('href').slice(1), n = name === 'questions' ? M.open.length : name === 'releases' ? M.checks.length : 0;
     if (name === page && !query.trim()) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-    a.innerHTML = esc(name[0].toUpperCase() + name.slice(1)) + (n ? ' <span class="count" title="' + (name === 'questions' ? 'open questions' : 'waiting for your check') + '">' + n + '</span>' : '');
+    a.innerHTML = (name === 'sources' ? '<span class="wide">Data sources</span><span class="thin">Sources</span>' : esc(name[0].toUpperCase() + name.slice(1))) + (n ? ' <span class="count" title="' + (name === 'questions' ? 'open questions' : 'waiting for your check') + '">' + n + '</span>' : '');
   }
   for (const [key, value] of Object.entries(drafts)) { const el = document.getElementById(key); if (el) { if (el.type === 'checkbox') el.checked = value; else el.value = value; } }
   if (keep && id && document.activeElement !== document.getElementById(id)) { const el = document.getElementById(id); el?.focus({preventScroll: true}); if (sel && el) try { el.setSelectionRange(...sel); } catch { /* not a text field */ } }
@@ -454,7 +588,7 @@ function route(first) {
   const id = name.startsWith('card-') ? name.slice(5) : '';
   const was = page;
   if (id && T.plan.some(p => p.id === id)) { if (card !== id) { card = id; sendBack = false; } }
-  else { card = null; queue = null; sendBack = false; if (['home', 'batches', 'releases', 'questions'].includes(name)) page = name; else if (!name) page = 'home'; if (!first && was !== page) query = $('#search').value = ''; }
+  else { card = null; queue = null; sendBack = false; if (['home', 'batches', 'releases', 'questions', 'sources'].includes(name)) page = name; else if (!name) page = 'home'; if (!first && was !== page) query = $('#search').value = ''; }
   draw(!first && (!!card || was === page));
   if (card) { $('#panel .panel-body').scrollTop = 0; $('#panel-title')?.focus({preventScroll: true}); }
 }
@@ -489,11 +623,11 @@ const updateSteps = (id, change) => T.commit('steps/' + id, change);
 const personal = change => T.commit('meta/personal', d => { if (!Array.isArray(d.reminders)) d.reminders = []; change(d); });
 
 /* ---------- clicks ---------- */
-const isBackup = raw => raw?.app === 'build-tracker' && raw.version === 1 && !!raw.data && typeof raw.data === 'object' && Object.entries(raw.data).every(([path, v]) => /^(plan|progress|steps|questions|meta)\/[\w.~:@+-]+$/.test(path) && v && typeof v === 'object' && !Array.isArray(v));
+const isBackup = raw => raw?.app === 'build-tracker' && raw.version === 1 && !!raw.data && typeof raw.data === 'object' && Object.entries(raw.data).every(([path, v]) => /^(plan|progress|steps|questions|sources|meta)\/[\w.~:@+-]+$/.test(path) && v && typeof v === 'object' && !Array.isArray(v));
 const actions = {
   async export() {
     const data = {};
-    for (const col of ['plan', 'progress', 'steps', 'questions', 'meta']) for (const id of T.ids(col)) data[col + '/' + id] = T.get(col + '/' + id);
+    for (const col of ['plan', 'progress', 'steps', 'questions', 'sources', 'meta']) for (const id of T.ids(col)) data[col + '/' + id] = T.get(col + '/' + id);
     const text = JSON.stringify({app: 'build-tracker', version: 1, project: CFG.project, savedAt: now(), data}, null, 2);
     try { if (!T.downloads) throw 0; await T.downloads.save({filename: PROJECT + '-build-tracker-backup-' + today() + '.json', data: text}); toast('Backup saved.'); }
     catch { toast(await copy(text) ? 'Backup copied. Paste it into a .json file to keep it.' : 'The backup was not saved.'); }
@@ -563,6 +697,15 @@ const actions = {
   },
   async 'copy-helper'(t) { const i = M.by[t.dataset.id], h = PROMPTS.helpers(i, builderOf(i), promptCtx(i)).find(x => x.id === t.dataset.h); toast(await copy(h.text) ? 'Copied.' : 'The copy did not work. Open Read and copy the text.'); },
   async 'copy-code'(t) { toast(await copy(document.getElementById(t.dataset.from).textContent) ? 'Copied. Paste it in a terminal.' : 'The copy did not work.'); },
+  'src-new'() { srcOpen('', 'name'); },
+  'src-edit'(t) { srcOpen(t.dataset.id, t.dataset.path); },
+  'src-cancel'() { srcEdit = null; draw(); },
+  'src-add'(t) { const l = t.dataset.list, list = srcEdit.data[l]; list.push(l === 'ids' ? {label: '', value: ''} : {name: '', can: '', where: '', ends: ''}); draw(); document.getElementById(srcFieldId(l + '.' + (list.length - 1) + (l === 'ids' ? '.label' : '.name')))?.focus(); },
+  'src-drop'(t) { const l = t.dataset.list; srcEdit.data[l].splice(Number(t.dataset.n), 1); srcEdit.shown.clear(); draw(); document.getElementById('src-add-' + l)?.focus(); },
+  'src-remove'(t) { srcRemove = t.dataset.id; draw(); $('#src-remove-yes')?.focus(); },
+  'src-remove-no'() { srcRemove = null; draw(); },
+  'src-remove-yes'(t) { const s = srcById(t.dataset.id); srcRemove = null; if (s && T.commit('sources/' + s.id, d => { d.removed = true; d.updatedAt = now(); })) toast(s.name + ' is removed. You can put it back under Removed.'); },
+  'src-back'(t) { const s = srcById(t.dataset.id); if (s && T.commit('sources/' + s.id, d => { delete d.removed; d.updatedAt = now(); })) toast(s.name + ' is back.'); },
   'change-answer'(t) { ui.open['q-' + t.dataset.id] = true; draw(); }
 };
 document.addEventListener('click', e => {
@@ -593,6 +736,7 @@ const forms = {
     if (status !== i.status) setStatus(id, status);
     if (setItem(id, d => { if (links.join() !== i.links.join()) d.links = links; if (urgent !== !!i.urgent) d.urgent = urgent; if (evidence !== i.evidence.trim()) d.evidence = evidence; if (text !== i.notes.trim()) d.notes = text; })) toast('Card saved.');
   },
+  source() { if (srcEdit) srcSave(); },
   answer(f) {
     const id = f.dataset.id, q = M.questions.find(x => x.id === id), pick = f.querySelector('input[type=radio]:checked')?.value || '', text = val('answer-' + id);
     if (!pick && !text) return toast('Choose or write an answer.');
@@ -604,6 +748,8 @@ document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.da
 let notesTimer = 0;
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.dataset.src) { if (!srcEdit) return; const path = t.dataset.src, [l, n, k] = path.split('.'); if (k) srcEdit.data[l][n][k] = t.value; else srcEdit.data[path] = t.value; if (srcEdit.shown.has(path) || secretIn(t.value, path === 'notes')) srcCheck(path); return; }
+  if (t.dataset.none) return;
   if (t.id === 'search') { query = t.value; if (card) { history.replaceState(null, '', '#' + page); card = null; queue = null; } draw(); if (query) scrollTo(0, 0); return; }
   if (t.name?.startsWith('pick-')) { drafts[t.name] = t.value; return; }
   if (t.id && !t.dataset.filter && t.type !== 'file') drafts[t.id] = t.type === 'checkbox' ? t.checked : t.value;
@@ -613,6 +759,8 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.filter) { const f = ui.filters, k = t.dataset.filter; f[k] = t.checked ? [...f[k], t.value] : f[k].filter(v => v !== t.value); remember(); const v = t.value; draw(); document.querySelector('[data-filter="' + k + '"][value="' + CSS.escape(v) + '"]')?.focus(); }
   if (t.hasAttribute('data-filter-done')) { ui.filters.done = t.checked; remember(); draw(); }
+  if (t.dataset.src && srcEdit) srcLater(t.dataset.src);
+  if (t.dataset.none && srcEdit) { srcEdit.data.keys[t.dataset.none].ends = t.checked ? 'none' : ''; draw(); }
   if (t.dataset.rem) { personal(d => { const r = d.reminders.find(x => x.id === t.dataset.id); if (r) { r.done = true; r.doneAt = now(); } }); }
   if (t.dataset.step) { const {id, step} = t.dataset, on = t.checked; updateSteps(id, d => { d[step] = {...d[step], checked: on}; }); }
   if (t.id === 'import') {
@@ -627,11 +775,12 @@ document.addEventListener('keydown', e => {
 addEventListener('hashchange', () => route());
 
 /* ---------- start ---------- */
+{ const tabs = [...document.querySelectorAll('.tabs a')]; if (tabs.length && !tabs.some(a => a.getAttribute('href') === '#sources')) { const a = document.createElement('a'); a.href = '#sources'; tabs[tabs.length - 1].after(a); } }
 document.title = CFG.project + ' Build Tracker';
 $('#page-title').textContent = CFG.project + ' Build Tracker';
-window.claude?.hot?.snapshot?.(() => ({drafts, query, tab, queue}));
+window.claude?.hot?.snapshot?.(() => ({drafts, query, tab, queue, source: srcKeep()}));
 function start(old) {
-  if (old) { Object.assign(drafts, old.drafts || {}); query = $('#search').value = old.query || ''; tab = TABS[old.tab] ? old.tab : 'summary'; queue = old.queue || null; }
+  if (old) { Object.assign(drafts, old.drafts || {}); query = $('#search').value = old.query || ''; tab = TABS[old.tab] ? old.tab : 'summary'; queue = old.queue || null; if (old.source?.data) srcEdit = {...old.source, shown: new Set()}; }
   route(true);
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data);

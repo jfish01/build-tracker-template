@@ -16,7 +16,7 @@ Set up my own Build Tracker from the Build Tracker Template folder that I gave y
    window.PLAN = {sample: false, batches: [], releases: [], questions: []};
    Run node --check on both files.
 
-3. Publish the files in the page folder as a new private artifact of mine, with index.html as the page. Give each file the same name, with no folder in front: index.html, style.css, settings.js, plan.js, prompts.js, loader.js, app.js. Do not publish README.md or this file.
+3. Publish the files in the page folder as a new private artifact of mine, with index.html as the page. Give each file the same name, with no folder in front: index.html, style.css, settings.js, plan.js, prompts.js, loader.js, app.js. Do not publish README.md, LICENSE, the docs folder or this file.
    Title: my project name and "Build Tracker". Icon: checklist.
 
 4. Give the page exactly these capabilities:
@@ -33,6 +33,7 @@ Rules that stay for every later session:
 - The plan and the progress live in the database of the page. The note at the top of loader.js shows the format. Do not publish the page again to change them.
 - Read a document just before you change it, and send its version (ifVersion).
 - Never set a release to Done. Never start or accept a batch. Only I do that, on the page.
+- Never write a password, key value or token in the tracker. A data source card holds only key names and a link to my password manager.
 - Never read or write meta/personal. Those are my private notes.
 - Do not share the page or make it public.
 ```
