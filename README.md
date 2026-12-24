@@ -9,7 +9,7 @@ A private web page that tracks what you build with Claude. It runs as an artifac
 - **Releases** lists every piece of work, with its status, proof and what it waits for.
 - **Questions** is where Claude asks and you answer.
 - **Data sources** keeps one card for each tool your project uses: its links, login name, IDs, key names and end dates. It links to your password manager and never holds a password or key value.
-- Each release has prompts that you copy into Claude Code.
+- Each release has prompts that you copy into Claude Code. Its status is a menu at the top of the card.
 
 One rule holds it together: Claude builds and adds proof, but **only you set a release to Done**. You start each batch, accept each release, then accept the batch.
 
@@ -79,7 +79,7 @@ The plan and the progress are in the database of the page, not in the files. Cla
 | `plan/{id}` | One release | `title`, `short`, `order`, `category`, `size`, `type`, `dependencies` (list of ids), `added` (date), `fields`. Write `deleted: true` to hide a release |
 | `progress/{id}` | Its state | `status`, `links` (such as `pr:12` or `issue:3`), `evidence`, `notes`, `urgent`, `check` |
 | `questions/{id}` | One question | `num`, `title`, `text`, `why`, `release`, `options` (list of `key` and `text`), `recommended`, `askedAt`. You add `answer`, `answerText` and `answeredAt`. Claude adds `readAt` |
-| `meta/runsheet` | The batches | `batches`: a list of `name`, `goal`, `ids`, `startedAt`, `acceptedAt` |
+| `meta/runsheet` | The batches | `batches`: a list of `name`, `goal`, `ids`, `plannedAt`, `startedAt`, `acceptedAt`. Claude sets `plannedAt` when the questions of a batch are answered, and the batch shows **Planned** until you start it |
 | `sources/{id}` | One data source | `name`, `order`, `start`, `domain`, `login`, `ids` (list of `label` and `value`), `keys` (list of `name`, `can`, `where` and `ends`), `manager` (a link), `state` (`connected`, `fix` or `off`), `lastCheck`, `loaded`, `notes`. Never a password, key value or token |
 | `steps/{id}` | Prompt steps you ticked | Written by the page |
 | `meta/settings`, `meta/seen` | The page's own memory | Written by the page |

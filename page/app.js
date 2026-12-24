@@ -37,7 +37,7 @@ function buildModel() {
     const ids = (b.ids || []).filter(id => by[id]);
     const list = ids.map(id => by[id]);
     const allDone = list.length > 0 && list.every(i => i.status === DONE);
-    return {index, name: String(b.name || 'Batch'), ids, list, startedAt: b.startedAt, acceptedAt: b.acceptedAt, allDone,
+    return {index, name: String(b.name || 'Batch'), ids, list, startedAt: b.startedAt, acceptedAt: b.acceptedAt, plannedAt: b.plannedAt, allDone,
       finished: allDone && !!b.acceptedAt,
       begun: !!b.startedAt || allDone || list.some(i => [BUILD, CHECK].includes(i.status)),
       goal: String(b.goal || '')};
@@ -275,12 +275,14 @@ const sampleNote = () => T.sample ? '<div class="wrap call"><p><b>This is a samp
 const homePage = () => (M.items.length ? sampleNote() + yourTurn() + track() + '<div class="wrap two">' + workNow() + activity() + '</div>' : startPage()) + '<div class="wrap two mine">' + reminders() + notes() + '</div>';
 
 /* ---------- Batches ---------- */
+/* A session sets plannedAt on the batch in meta/runsheet when its questions are answered. The mark goes away when the batch starts. */
+const plannedMark = b => b.plannedAt && !b.begun ? ' <span class="pill planned" title="Its questions are answered. Ready to start.">Planned</span>' : '';
 function batchCard(b, first) {
   const waits = b.finished ? [] : batchWaits(b), needs = batchNeeds(b), done = b.list.filter(i => i.status === DONE).length;
   const size = SIZES.map(s => [b.list.filter(i => i.size === s).length, s]).filter(x => x[0]).map(x => x[0] + ' ' + x[1]).join(', ');
   const early = !b.begun && M.batches.slice(0, b.index).find(x => x.ids.length && !x.finished);
   const line = (k, v) => v ? '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>' : '';
-  return '<details class="batch' + (b === M.working ? ' here' : '') + '" id="batch-' + b.index + '" data-key="batch-' + esc(b.name) + '"' + (isOpen('batch-' + b.name, first) ? ' open' : '') + '><summary><span class="batch-name">' + esc(b.name) + (b === M.working ? ' <em>Work now</em>' : '') + '</span>' + cells(b) + '<span class="batch-state">' + esc(batchState(b)) + '</span></summary><div class="batch-body"><dl>' +
+  return '<details class="batch' + (b === M.working ? ' here' : '') + '" id="batch-' + b.index + '" data-key="batch-' + esc(b.name) + '"' + (isOpen('batch-' + b.name, first) ? ' open' : '') + '><summary><span class="batch-name">' + esc(b.name) + (b === M.working ? ' <em>Work now</em>' : '') + plannedMark(b) + '</span>' + cells(b) + '<span class="batch-state">' + esc(batchState(b)) + '</span></summary><div class="batch-body"><dl>' +
     line('Goal', esc(b.goal)) + line('Size', b.ids.length ? plural(b.ids.length, 'release') + (size ? ': ' : '. ') + (size ? esc(size) + '. ' : '') + done + ' accepted.' : 'No releases yet') + line('Waits for', waits.length ? waitWords(waits).replace('Waits for ', '').replace(/^your/, 'Your') + '.' : '') + line('Needs from you', needs ? needs + '.' : b.finished ? '' : 'Nothing now.') + '</dl>' +
     (b.ids.length && !b.finished ? '<div class="acts">' + (b.begun ? '' : '<button class="primary" data-act="start-batch" data-i="' + b.index + '">Start batch</button>') + (b.begun && !b.allDone ? '<button data-act="copy-batch" data-i="' + b.index + '">Copy request</button>' : '') + (b.allDone ? '<button class="primary" data-act="accept-batch" data-i="' + b.index + '">Accept batch</button>' : '') +
       (b.list.some(i => i.status === CHECK) ? '<button data-act="queue" data-i="' + b.index + '">Check its releases</button>' : '') + '<small>' + (b.startedAt ? 'Started ' + esc(when(b.startedAt)) : b.begun ? '' : 'Start saves your decision and copies the request for Claude Code.' + (early ? ' ' + esc(shortBatch(early.name)) + ' is not accepted yet.' : '')) + '</small></div>' : '') +
@@ -543,6 +545,8 @@ function mainAction(i) {
   if (i.waits.length && i.status === NEW) { const w = i.waits.find(id => M.by[id].status === CHECK) || i.waits[0]; return '<div class="acts"><button class="primary" data-card="' + esc(w) + '">' + (M.by[w].status === CHECK ? 'Check ' : 'Open ') + esc(show(w)) + ' first</button></div>'; }
   return tab === 'build' ? '' : '<div class="acts">' + b('to-build', 'Open the build prompts', 'primary') + '</div>';
 }
+/* The status in the card head is a menu, so the owner can change it from every tab. */
+const statusMenu = i => '<details class="menu pick status-menu" data-key="set-' + esc(i.id) + '" data-pop' + (isOpen('set-' + i.id) ? ' open' : '') + '><summary id="set-status" class="pill ' + TONE[i.status] + '" title="Change the status">' + esc(i.status) + '</summary><div class="menu-box">' + STATUSES.map(s => '<button data-act="set-status" data-id="' + esc(i.id) + '" data-to="' + esc(s) + '"' + (s === i.status ? ' aria-current="true"' : '') + '><i class="' + TONE[s] + '"></i>' + esc(s) + '</button>').join('') + '</div></details>';
 function drawPanel(keep) {
   const el = $('#panel'), i = card && M.by[card];
   if (!i) { el.hidden = true; el.innerHTML = ''; document.body.classList.remove('has-panel'); return; }
@@ -550,7 +554,7 @@ function drawPanel(keep) {
   const at = queue ? queue.indexOf(i.id) : -1, body = {summary: summaryTab, build: buildTab, plan: planTab, notes: notesTab}[tab](i);
   el.hidden = false; document.body.classList.add('has-panel');
   el.innerHTML = '<div class="panel-top">' + (at >= 0 ? '<div class="queue"><span>Check ' + (at + 1) + ' of ' + queue.length + '</span><button data-act="queue-go" data-by="-1"' + (at ? '' : ' disabled') + '>Previous</button><button data-act="queue-go" data-by="1"' + (at < queue.length - 1 ? '' : ' disabled') + '>Skip</button></div>' : '') +
-    '<div class="panel-title"><h2 id="panel-title" tabindex="-1"><span class="code">' + esc(show(i.id)) + '</span> ' + esc(i.title) + '</h2><button class="close" data-act="close" aria-label="Close the card">×</button></div><p class="state">' + pill(i.status) + (i.urgent ? ' <b>Urgent</b>' : '') + '</p>' +
+    '<div class="panel-title"><h2 id="panel-title" tabindex="-1"><span class="code">' + esc(show(i.id)) + '</span> ' + esc(i.title) + '</h2><button class="close" data-act="close" aria-label="Close the card">×</button></div><div class="state">' + statusMenu(i) + (i.urgent ? ' <b>Urgent</b>' : '') + '</div>' +
     '<div class="card-tabs" role="tablist">' + Object.entries(TABS).map(([k, n]) => '<button role="tab" aria-selected="' + (tab === k) + '" data-act="tab" data-tab="' + k + '">' + n + '</button>').join('') + '</div></div><div class="panel-body">' + ((tab === 'summary' && !lookOf(i)) || tab === 'plan' ? '<p class="goal">' + mark(i.fields.Goal || i.fields.Problem || '') + '</p>' : '') + body + '</div><div class="panel-foot">' + mainAction(i) + '</div>';
   el.querySelector('.panel-body').scrollTop = top;
 }
@@ -607,6 +611,7 @@ function setRun(change) {
 const addNote = (d, text) => { d.notes = (d.notes ? d.notes + '\n' : '') + noteDay() + ': ' + text; };
 const clearAccepted = id => { const b = inBatch(M.by[id]); if (b?.acceptedAt) setRun(d => { const x = d.batches.find(y => y.name === b.name); if (x) delete x.acceptedAt; }); };
 function setStatus(id, status) {
+  drop('edit-status');
   if (status === DONE) return setItem(id, d => { d.status = DONE; d.closedOut = {at: now(), by: 'owner'}; });
   if (M.by[id].status === DONE) clearAccepted(id);
   return setItem(id, d => { d.status = status; delete d.closedOut; });
@@ -653,6 +658,11 @@ const actions = {
   queue(t) { const b = t.dataset.i !== undefined ? M.batches[t.dataset.i] : null; queue = M.checks.filter(i => !b || b.ids.includes(i.id)).map(i => i.id); if (queue.length) openCard(queue[0], true); },
   'queue-go'(t) { const next = queue?.[queue.indexOf(card) + Number(t.dataset.by)]; if (next) openCard(next, true); },
   accept(t) { const id = t.dataset.id; if (M.by[id].status !== CHECK || !setStatus(id, DONE)) return; const b = inBatch(M.by[id]); afterDecision(id, show(id) + ' is accepted.' + (b?.allDone && !b.finished ? ' You can now accept ' + shortBatch(b.name) + '.' : '')); },
+  'set-status'(t) {
+    const {id, to} = t.dataset, was = M.by[id].status; delete ui.open['set-' + id];
+    if (to !== was) { sendBack = false; if (!setStatus(id, to)) return draw(); const b = inBatch(M.by[id]); afterDecision(id, show(id) + ' changed from ' + was + ' to ' + to + '.' + (to === DONE && b?.allDone && !b.finished ? ' You can now accept ' + shortBatch(b.name) + '.' : '')); } else draw();
+    $('#set-status')?.focus({preventScroll: true});
+  },
   'ask-back'(t) { sendBack = true; draw(); document.getElementById('back-' + t.dataset.id)?.focus(); },
   'cancel-back'() { sendBack = false; draw(); },
   reopen(t) { if (setStatus(t.dataset.id, BUILD)) toast(show(t.dataset.id) + ' is open again, in ' + BUILD + '.'); },

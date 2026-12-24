@@ -11,7 +11,8 @@
    sources/{id}     One data source. {name, order, start, domain, login, ids: [{label, value}], keys: [{name, can, where, ends}],
                     manager, state: 'connected' | 'fix' | 'off', lastCheck, loaded, notes}. Dates are YYYY-MM-DD.
                     Never write a password, key value, token or recovery code here. manager is only a link to the saved item.
-   meta/runsheet    {batches: [{name: 'Batch 1 · Short name', goal, ids: [release ids in order], startedAt, acceptedAt}]}
+   meta/runsheet    {batches: [{name: 'Batch 1 · Short name', goal, ids: [release ids in order], plannedAt, startedAt, acceptedAt}]}
+                    Set plannedAt (an ISO time) when the questions of a batch are answered. The page then shows "Planned" until the owner starts it.
    steps/{id}       Prompt steps that the owner ticked. meta/settings, meta/seen: the page writes them.
    meta/personal    PRIVATE notes and reminders of the owner. Never read or write it.
    Rules: read a document again just before you write it, and send its version (ifVersion). Use merge, so other fields stay.
