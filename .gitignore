@@ -1,3 +1,5 @@
-# Backups hold private notes. Keep them out of the repo.
-*-build-tracker-backup-*.json
+# Your own data. Never commit it.
+data/
+*build-tracker-backup-*.json
 *.zip
+node_modules/
