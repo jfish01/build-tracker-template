@@ -56,6 +56,24 @@ test('an AI session can not do what only the owner does', t => {
   assert.ok(!b.run(['write', 'builds/garden', '--version', String(b.get('builds/garden').version)], '{"archived":true}').ok);
 });
 
+test('the tool writes the times, also when the session guesses', t => {
+  const b = garden(t), near = x => Math.abs(Date.now() - new Date(x)) < 60000;
+  b.saved('questions.Q1', {title: 'Color?', askedAt: '2020-01-01T00:00:00Z'}); assert.ok(near(b.get(b.at('questions.Q1')).data.askedAt));
+  const asked = b.get(b.at('questions.Q1')).data.askedAt;
+  b.saved('questions.Q1', {readAt: true}); assert.ok(near(b.get(b.at('questions.Q1')).data.readAt)); assert.equal(b.get(b.at('questions.Q1')).data.askedAt, asked);
+  b.saved('tasks.a', {title: 'Look', owner: 'you'}); assert.ok(near(b.get(b.at('tasks.a')).data.addedAt)); assert.equal(b.get(b.at('tasks.a')).data.status, 'todo');
+  b.saved('meta.runsheet', {batches: [{name: 'Batch 1', ids: ['R1'], plannedAt: true}]}); assert.ok(near(b.get(b.at('meta.runsheet')).data.batches[0].plannedAt));
+});
+
+test('show says what the owner must do next', t => {
+  const b = garden(t), next = () => /Next for the owner: (.*)/.exec(b.good(['show', 'garden']))[1];
+  b.saved('meta.runsheet', {batches: [{name: 'Batch 1', ids: ['R1', 'R2']}]}); assert.equal(next(), 'start Batch 1.');
+  b.saved('questions.Q1', {title: 'Color?'}); assert.equal(next(), 'answer Q1. start Batch 1.'); b.owner('questions.Q1', {answeredAt: 'x'});
+  b.owner('meta.runsheet', {batches: [{name: 'Batch 1', ids: ['R1', 'R2'], startedAt: 'x'}]}); assert.equal(next(), 'nothing.');
+  b.saved('progress.R1', {status: 'Needs your check', evidence: 'ok'}); assert.equal(next(), 'check R1.');
+  b.owner('progress.R1', {status: 'Done'}); b.owner('progress.R2', {status: 'Done'}); assert.equal(next(), 'accept Batch 1.');
+});
+
 test('the private notes stay private', t => {
   const b = garden(t); b.owner('meta.personal', {notes: 'My secret plan'});
   assert.ok(!b.run(['get', b.at('meta.personal')]).ok);

@@ -33,7 +33,7 @@ function decode(buffer) {              // PowerShell can write UTF-16
 async function typed() { const parts = []; for await (const c of process.stdin) parts.push(c); return decode(Buffer.concat(parts)); }
 async function input(o) {
   const text = o.json !== undefined ? textOpt(o, 'json') : o.file ? decode(fs.readFileSync(textOpt(o, 'file'))) : !process.stdin.isTTY ? await typed() : '';
-  if (!text.trim()) throw fail('use', 'Give the fields as JSON with --file name.json, or send them on the input.');
+  if (!text.trim()) throw fail('use', 'Send the fields as JSON on the input, or with --file name.json.');
   try { return JSON.parse(text); } catch (e) { throw fail('use', 'This is not correct JSON: ' + e.message + '. In a terminal, --file is safer than --json.'); }
 }
 
@@ -101,6 +101,14 @@ function show(id) {
   if (fresh.length) out.push('', 'Answers you did not read yet (add readAt after you read one):', ...fresh.map(([k, q]) => '  ' + k + '  ' + (q.title || q.text) + '  ->  ' + [q.answer, q.answerText].filter(Boolean).join('. ')));
   if (open.length) out.push('', 'Questions for the owner:', ...open.map(([k, q]) => '  ' + k + '  ' + (q.title || q.text)));
   if (tasks.length) out.push('', 'Open tasks:', ...tasks.map(([k, t]) => '  ' + k + '  ' + (t.owner === 'claude' ? 'AI' : 'owner') + '  ' + t.title));
+  const mine = tasks.filter(([, t]) => t.owner !== 'claude'), check = Object.keys(plan).filter(k => state(k) === 'Needs your check'), next = [];
+  if (open.length) next.push('answer ' + open.map(([k]) => k).join(', '));
+  if (check.length) next.push('check ' + check.join(', '));
+  if (mine.length) next.push('do ' + mine.length + (mine.length === 1 ? ' task' : ' tasks'));
+  for (const x of run) { const ids = (x.ids || []).filter(k => plan[k]); if (ids.length && !x.acceptedAt && ids.every(k => state(k) === 'Done')) next.push('accept ' + x.name); }
+  const working = run.some(x => x.startedAt && (x.ids || []).some(k => plan[k] && !['Done', 'Needs your check'].includes(state(k)))), first = run.find(x => !x.startedAt && (x.ids || []).some(k => plan[k] && state(k) === 'Not started'));
+  if (!working && first) next.push('start ' + first.name);
+  out.push('', 'Next for the owner: ' + (next.join('. ') || (Object.keys(plan).length ? 'nothing' : 'plan the first releases')) + '.');
   return out.join('\n');
 }
 
@@ -110,6 +118,18 @@ function merge(old, add) {
   const out = {...old};
   for (const [k, v] of Object.entries(add)) { if (['__proto__', 'constructor', 'prototype'].includes(k)) continue; if (v === null) delete out[k]; else out[k] = plainObject(v) ? merge(plainObject(out[k]) ? out[k] : {}, v) : v; }
   return out;
+}
+/* An AI session often guesses the time, so the tool writes it. */
+function stamp(p, old, next) {
+  const {col, kind, id} = parsePath(p), time = new Date().toISOString(), d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  if (kind === 'plan' && !old) next.added = day;
+  if (kind === 'questions') { if (!old) next.askedAt = time; if (next.readAt && !old?.readAt) next.readAt = time; }
+  if (kind === 'tasks') { if (!old) Object.assign(next, {status: next.status || 'todo', addedAt: time, addedBy: 'claude'}); next.updatedAt = time; }
+  if (col === 'ideas' && !old) next.addedAt = time;
+  if (kind === 'audit' && !old) next.addedAt = time;
+  if (kind === 'meta' && id === 'sessions') next.updatedAt = time;
+  if (kind === 'meta' && id === 'runsheet' && Array.isArray(next.batches)) for (const b of next.batches) if (b?.plannedAt && !(old?.batches || []).find(x => x.name === b.name)?.plannedAt) b.plannedAt = time;
+  return next;
 }
 function version(o, p) {
   const was = docOf(p)?.v || 0;
@@ -205,8 +225,7 @@ For an AI session. Read docs/RULES.md and docs/DATA.md first
   show [build]                  All builds, or the state of one build
   list <start of a path>        Paths and versions. Example: list builds/garden/data/questions.
   get <path>                    One document with its version
-  write <path> --version N --file fields.json
-                                Adds the fields to a document. Leave out --version for a new document.
+  write <path> --version N      Adds the fields to a document. Send them as JSON on the input, or with --file. Leave out --version for a new document.
                                 Fields that you do not name stay. null removes a field.
   new-build --name "..." [--goal --type --repo --folder --check --tabs]
   connect <project folder> --build <build>
@@ -245,7 +264,7 @@ const commands = {
     const p = o._[0]; if (!parsePath(p)) throw fail('use', 'Write a path, for example builds/garden/data/plan.R1');
     if (isPrivate(p)) throw fail('rule', 'Refused: these are the private notes of the owner.');
     const v = version(o, p), add = await input(o); if (!plainObject(add)) throw fail('use', 'Give an object with fields: {"title": "..."}');
-    say('Saved ' + p + ', version ' + store.change([{path: p, version: v, make: old => merge(old || {}, add)}], guard).version);
+    say('Saved ' + p + ', version ' + store.change([{path: p, version: v, make: old => stamp(p, old, merge(old || {}, add))}], guard).version);
   },
   'new-build'(o) { const id = newBuild(o); say('The build is ready: ' + id + '\nNext: ' + command + ' connect "<project folder>" --build ' + id); },
   connect(o) { say(connect(o)); },

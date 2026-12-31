@@ -23,7 +23,7 @@ Do not add invented releases, questions or tasks to a new build. Do not run `set
 
 ## Daily work
 
-Read [docs/RULES.md](docs/RULES.md) before you plan, build or write a card, and [docs/DATA.md](docs/DATA.md) before your first write. `node tracker.js help` lists every command.
+Read [docs/RULES.md](docs/RULES.md) before you plan, build or write a card, and [docs/DATA.md](docs/DATA.md) before your first write. `node tracker.js help` lists every command. Run one tracker command at a time: a long line with many commands often needs an extra permission.
 
 If your work folder is another project, your sandbox can block writes to this folder. In Codex, start with `codex --add-dir "<this folder>"`. In Claude Code, use `/add-dir <this folder>`.
 
@@ -37,6 +37,8 @@ If your work folder is another project, your sandbox can block writes to this fo
 ## Update
 
 Save a copy first: `node tracker.js backup`. Stop the page with `node tracker.js stop`. Then run `git pull`, or copy the new files over the old ones and leave `data/` alone. Run the setup again.
+
+If the person moves this folder, stop the page first. After the move, run the setup and then `connect` again for each project, because the projects hold the full path.
 
 The first Build Tracker Template kept one project in a Claude page. In that page, use More > Export backup. Then run `node tracker.js import <file.json>`. It becomes a new build.
 

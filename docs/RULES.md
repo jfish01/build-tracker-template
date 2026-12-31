@@ -31,11 +31,19 @@
 
 1. Build a batch only after the owner started it (`startedAt`). A single release needs the owner's request.
 2. Use one branch and one pull request for each release, from the newest main branch. Never push straight to main.
+   - A sandbox can block Git, because a new branch writes in `.git`. Ask the owner for permission to run that Git command. If you cannot ask, stop and tell them. A line such as "Switched to a new branch" after an error is not proof: run `git status`.
+   - A project with no commit yet needs a first commit before a branch. Ask the owner before you make it.
+   - With no GitHub address there is no pull request. Work on a branch, show the owner the change, and leave the merge to them.
 3. Set the release to `Building` when you begin.
 4. Run the check command of the build before each merge. Do not merge when a check is red or missing. Merge only inside a batch that the owner started.
 5. Never change, skip or delete a test to make it pass.
 6. You may make small design choices. Stop and ask before a big design choice, a deletion, a live connection, or a write to another tool.
 7. Use sample or test data only.
+
+## When you are blocked
+
+- A question for the owner goes in `questions`, and something they must do goes in `tasks`. Then stop. Do not build around an open question.
+- Leave the status as it is, or set `On hold` if the work is paused. Say in `notes` why, and what is needed to go on. When that is solved, set it to `Building` again. A release that the owner put on hold stays on hold until they say so.
 
 ## Finish
 

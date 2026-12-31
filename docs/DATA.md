@@ -7,13 +7,29 @@ node tracker.js show                      all builds
 node tracker.js show garden               the state of one build
 node tracker.js list builds/garden/data/questions.
 node tracker.js get builds/garden/data/plan.R1
-node tracker.js write builds/garden/data/plan.R1 --version 12 --file fields.json
+```
+
+Send the fields to `write` as JSON on its input. This works in PowerShell:
+
+```powershell
+@'
+{"fields": {"Decided": "The page is blue."}}
+'@ | node tracker.js write builds/garden/data/plan.R1 --version 12
+```
+
+And this on a Mac or Linux:
+
+```sh
+node tracker.js write builds/garden/data/plan.R1 --version 12 <<'EOF'
+{"fields": {"Decided": "The page is blue."}}
+EOF
 ```
 
 - `get` gives the document and its version. `write` needs that version. If somebody changed the document after you read it, the write is refused: read it again and make your change on the newest version.
 - For a new document, leave out `--version`.
 - `write` adds your fields to the document. Fields that you do not name stay. A list is replaced as a whole, so send all of it. `null` removes a field.
-- Put the JSON in a file outside the project, or send it on the input. `--json '{...}'` works too, but quote marks often break in PowerShell.
+- For long text you can use `--file fields.json`. Put that file in the temporary folder of the computer and delete it after the write. Leave no files in the tracker or in the project.
+- The tool writes the times itself: `added`, `addedAt`, `askedAt`, `readAt` and `plannedAt`. For `readAt` and `plannedAt`, send `true`.
 
 ## Paths
 
