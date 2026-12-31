@@ -71,6 +71,8 @@ test('show says what the owner must do next', t => {
   b.saved('questions.Q1', {title: 'Color?'}); assert.equal(next(), 'answer Q1. start Batch 1.'); b.owner('questions.Q1', {answeredAt: 'x'});
   b.owner('meta.runsheet', {batches: [{name: 'Batch 1', ids: ['R1', 'R2'], startedAt: 'x'}]}); assert.equal(next(), 'nothing.');
   b.saved('progress.R1', {status: 'Needs your check', evidence: 'ok'}); assert.equal(next(), 'check R1.');
+  const rows = () => b.good(['show', 'garden']); assert.match(rows(), /R2 .*\(waits for R1\)/);
+  b.saved('progress.R2', {status: 'Needs your check', evidence: 'ok'}); assert.doesNotMatch(rows(), /waits for/);
   b.owner('progress.R1', {status: 'Done'}); b.owner('progress.R2', {status: 'Done'}); assert.equal(next(), 'accept Batch 1.');
 });
 

@@ -35,6 +35,7 @@
    - A project with no commit yet needs a first commit before a branch. Ask the owner before you make it.
    - With no GitHub address there is no pull request. Work on a branch, show the owner the change, and leave the merge to them.
 3. Set the release to `Building` when you begin.
+   - If it needs another release, that one must be `Done`. Inside a started batch, `Needs your check` is enough, so the batch can continue while the owner is away. Say in `notes` that you built on work the owner has not checked yet.
 4. Run the check command of the build before each merge. Do not merge when a check is red or missing. Merge only inside a batch that the owner started.
 5. Never change, skip or delete a test to make it pass.
 6. You may make small design choices. Stop and ask before a big design choice, a deletion, a live connection, or a write to another tool.

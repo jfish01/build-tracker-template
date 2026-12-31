@@ -17,6 +17,8 @@ Send the fields to `write` as JSON on its input. This works in PowerShell:
 '@ | node tracker.js write builds/garden/data/plan.R1 --version 12
 ```
 
+PowerShell can also break the quote marks in a long `node -e "..."` command. Send the script on the input in the same way: `@' ... '@ | node -`.
+
 And this on a Mac or Linux:
 
 ```sh
