@@ -102,6 +102,10 @@ test('a password or key is refused, and normal text is not', t => {
   b.refused('plan.R1', {fields: {Decided: 'password: ' + 'hunter22'}}, /password/);
   b.saved('sources.api', {name: 'API', keys: [{name: 'API_KEY', can: 'read', where: 'password manager', ends: 'none'}], state: 'connected'});
   for (const ok of ['12 tests passed, 0 failed.', 'https://github.com/name/project/pull/12', 'src/contact.html', 'The password is saved in Bitwarden']) assert.equal(secretIn(ok, true), '');
+  /* A folder name can look random. A key in a folder path, or the same random text alone, is still refused. */
+  const random = '609dj45d7gl546wl' + '1mn7dsbh0000gn';
+  for (const ok of ['/var/folders/td/' + random + '/T/my-site', '/Users/ann/' + random, 'C:\\Users\\ann\\' + random + '\\site', 'Saved in /tmp/' + random + '/a.png.']) assert.equal(secretIn(ok, true), '', ok);
+  for (const bad of [random, 'x/' + random, '/Users/ann/' + key, '/home/ann ' + random]) assert.notEqual(secretIn(bad, true), '', bad);
 });
 
 test('many writers at the same time lose nothing', async t => {

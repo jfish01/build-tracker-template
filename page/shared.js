@@ -32,6 +32,8 @@
       if (/^https?:\/\//i.test(w) || /^[^@\s]+@[a-z0-9.-]+\.[a-z]{2,}[.,;]?$/i.test(w) || /\.apps\.googleusercontent\.com$/.test(w)) continue;
       if (words.length > 1) w = w.replace(/^["'(]+|["').,;:!?]+$/g, '');
       if (w.length >= 8 && !/[\/\\]/.test(w) && /[a-z]/.test(w) && /[A-Z]/.test(w) && /\d/.test(w) && /[!@#$%^&*?+=~]/.test(w)) return 'It looks like a password.';
+      /* A folder on a computer can have a random name, such as a temporary folder on a Mac. The known key shapes above still apply. */
+      if (/^(~\/|\/(Users|home|root|var|private|tmp|opt|mnt|Volumes|workspace)\/|[a-z]:[\\/](?![\\/]))/i.test(w)) continue;
       for (const part of w.split(/[-_.\/\\:]/)) {
         const turns = (part.match(/[a-z](?=\d)|\d(?=[a-z])/gi) || []).length, humps = (part.match(/[a-z][A-Z]/g) || []).length;
         if ((part.length >= 20 && turns >= 3) || (part.length >= 24 && humps >= 6)) return 'It looks like a key or a token.';
