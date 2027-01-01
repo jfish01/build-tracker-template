@@ -1,122 +1,65 @@
-# Build Tracker Template
+# Build Tracker
 
-A private web page that tracks what you build with Claude. It runs as an artifact on claude.ai, so you can open it on your computer and your phone.
+Plan and track what you build with Codex or Claude, on a page that both of you use. The AI builds and adds proof. You decide what starts and what counts as done.
 
-<img src="docs/home.png" alt="The Home page with the sample plan" width="800">
+<img src="docs/home.png" alt="The Home page of the example build" width="800">
 
-- **Home** shows what waits for you: releases to check, questions to answer and the next batch.
-- **Batches** groups the work. You start a batch, and later you accept it.
-- **Releases** lists every piece of work, with its status, proof and what it waits for.
-- **Questions** is where Claude asks and you answer.
-- **Data sources** keeps one card for each tool your project uses: its links, login name, IDs, key names and end dates. It links to your password manager and never holds a password or key value.
-- Each release has prompts that you copy into Claude Code. Its status is a menu at the top of the card.
+## Install
 
-One rule holds it together: Claude builds and adds proof, but **only you set a release to Done**. You start each batch, accept each release, then accept the batch.
+You need [Node.js](https://nodejs.org) 18 or newer, and Codex or Claude Code running on your own computer. The tracker has no other packages.
 
-## Start
+Give your AI session this link, or the zip file, and paste:
 
-You need a claude.ai account and a Claude session that can publish artifacts. Claude Code can.
-
-1. Give Claude this folder, or the zip file.
-2. Open [STARTER-PROMPT.md](STARTER-PROMPT.md), copy the prompt and paste it.
-3. Claude asks for your project name and a few details, publishes the page and gives you the link.
-4. Open the link. The page shows an invented sample plan, or the start screen if you asked Claude to leave the sample out.
-5. When you are ready for your own plan, press **Remove the sample**, then **Copy the first prompt**, and paste it in Claude.
-
-If you open `page/index.html` on your computer, you can look around, but nothing saves. Saving works only on the published page.
-
-## What is in the folder
-
-| File | What it is |
-|---|---|
-| `STARTER-PROMPT.md` | The prompt that publishes the page |
-| `page/settings.js` | Your settings. The only file you need to change |
-| `page/plan.js` | The sample plan |
-| `page/prompts.js` | Fills in the prompt texts from the settings |
-| `page/loader.js` | Loads and saves the data. The note at the top is the guide for Claude |
-| `page/app.js`, `page/style.css`, `page/index.html` | The page itself |
-| `docs/home.png` | The picture in this file |
-
-## Data sources and your password manager
-
-Press **Data sources**, then **Add source**. Each card can hold the start page, domain, login name, IDs, status, last check and the names of the keys, with what each key can do and when it ends.
-
-Keep the secrets in a password manager, such as Bitwarden or 1Password. On the card, save only the link to the saved item. The page is not connected to your password manager.
-
-The page refuses text that looks like a password, key or token, but it cannot find every one. Check what you type.
-
-## Change the settings
-
-Everything is in `page/settings.js`, with a note beside each part:
-
-- project name, tracker link and repo address
-- categories, sizes, types and the words for each status
-- the commands that check your project, and your rules. These go into every prompt
-- the builders. Claude is on. Codex and opencode are there, switched off. Set `on: true` to use one
-- the prompt texts
-
-Then ask Claude to publish the new `settings.js` to your tracker. Your saved data stays.
-
-Two things to know:
-
-- If you rename a status after you start, put the old name in `oldNames`. If you do not, saved releases show as the first status.
-- The project name also names the backup file and the saved view on each device. Give each tracker its own name so they do not mix.
-
-## Delete the sample
-
-Press **Remove the sample** on Home. Or, before you publish, replace everything in `page/plan.js` with this line:
-
-```js
-window.PLAN = {sample: false, batches: [], releases: [], questions: []};
+```text
+Install Build Tracker from https://github.com/jfish01/build-tracker-template on this computer.
+Put it in a folder that stays, read its AGENTS.md, and follow the setup there.
 ```
 
-## How a Claude session reads and writes the tracker
+It runs the setup, checks it, gives you the link of your page and asks what you want to track. If Codex asks for permission to open a local page, that is the tracker starting.
 
-The plan and the progress are in the database of the page, not in the files. Claude reads and writes them with its artifact database tools (`db_list`, `db_get` and `db_write`, or `read_db` and `write_db` in the built-in Artifact tool). It does not publish the page again for that.
+To install it by hand, unzip the folder and run `node tracker.js setup --lead codex` (or `--lead claude`) in it.
 
-| Document | What it holds | Fields |
-|---|---|---|
-| `plan/{id}` | One release | `title`, `short`, `order`, `category`, `size`, `type`, `dependencies` (list of ids), `added` (date), `fields`. Write `deleted: true` to hide a release |
-| `progress/{id}` | Its state | `status`, `links` (such as `pr:12` or `issue:3`), `evidence`, `notes`, `urgent`, `check` |
-| `questions/{id}` | One question | `num`, `title`, `text`, `why`, `release`, `options` (list of `key` and `text`), `recommended`, `askedAt`. You add `answer`, `answerText` and `answeredAt`. Claude adds `readAt` |
-| `meta/runsheet` | The batches | `batches`: a list of `name`, `goal`, `ids`, `plannedAt`, `startedAt`, `acceptedAt`. Claude sets `plannedAt` when the questions of a batch are answered, and the batch shows **Planned** until you start it |
-| `sources/{id}` | One data source | `name`, `order`, `start`, `domain`, `login`, `ids` (list of `label` and `value`), `keys` (list of `name`, `can`, `where` and `ends`), `manager` (a link), `state` (`connected`, `fix` or `off`), `lastCheck`, `loaded`, `notes`. Never a password, key value or token |
-| `steps/{id}` | Prompt steps you ticked | Written by the page |
-| `meta/settings`, `meta/seen` | The page's own memory | Written by the page |
-| `meta/personal` | Your notes and reminders | Private. Claude does not read or write it |
+After you restart your computer, open **Start Build Tracker** in the folder: the `.cmd` file on Windows, the `.command` file on a Mac.
 
-Inside `plan/{id}`, `fields` can have: `Goal`, `Problem`, `Decided`, `Parts` (list), `How to check it`, `Files` (list), `Tests` (list) and `Branch`. Other names also show on the card.
+## What you get
 
-Inside `progress/{id}`, `check` is the short box that you see first when you check a release: `where`, `first`, `do` (list of steps), `see` and `new`. If there is nothing to look at, use `none` with the reason.
+- **Overview** shows every build, what to do first, and your ideas for later.
+- **Required Actions** lists everything that waits for you, with steps. What blocks a build comes first.
+- **Batches** and **Releases** hold the work, as a list or a board, with status, proof, tags and what each piece waits for.
+- **Questions** is where the AI asks. You pick an answer on the page.
+- **Tasks**, **Sources** and **Audit** cover your own to-dos, the tools you use, and problems found in a test.
+- Each release has prompts to copy for Codex, Claude and opencode, made from its card.
 
-An example of one release:
+Press **Show an example** on the first page to try it with invented data.
 
-```json
-{"title": "Add a login page", "short": "Login page", "order": 1, "category": "Features", "size": "M", "type": "Required",
- "dependencies": [], "added": "2026-01-15",
- "fields": {"Goal": "People can sign in.", "How to check it": "Sign in with the test account. Home opens.", "Parts": ["The form", "The check"]}}
-```
+## The rules it keeps
 
-The rules for Claude:
+Only you can set a release to Done, start or accept a batch, and answer a question. The AI uses a command, `tracker.js`, that refuses to do these things. It also refuses "Needs your check" without proof, a release placed before one it needs, text that looks like a password or key, and your private notes.
 
-1. Read a document just before you change it, and send its version with the write (`ifVersion`). If the write is refused, read again and try again. This way you never erase the work of the owner or another session.
-2. Use `merge`, so fields that you do not name stay. A batch list is one field: send the full list.
-3. Use the exact status names from `settings.js`.
-4. When a release is finished, add the PR, the test counts and the proof, and set it to "Needs your check".
-5. Only the owner sets "Done", starts a batch, accepts a batch and answers questions. The owner does this on the page.
+This prevents mistakes, but it is not a security lock. An AI with full access to your computer could still edit the file. The full list for the AI is in [docs/RULES.md](docs/RULES.md).
 
-## Back up and restore
+## Your data
 
-- **Back up:** More > Export backup. You get a file such as `my-project-build-tracker-backup-2026-01-15.json`. If your browser blocks the file, the page copies the backup instead. Paste it into a `.json` file.
-- **Restore:** More > Import backup. The page asks before it changes anything, and warns you if the file is from another project. It replaces every card, batch, question, data source and note that is in the file. Cards that are not in the file stay.
-- The backup includes your private notes. Keep the file private.
+Everything is in `data/tracker.json` in this folder. The page is open only to your own computer, and nothing is sent anywhere by the tracker. Your AI service does see what your AI session reads.
 
-## Who can see it
+- A copy is made on each day that you change something, in `data/backups`. The last 14 stay.
+- **More > Save a backup** makes one file with everything, including your private notes. Keep it private.
+- Do not put passwords, keys or customer data in the tracker.
 
-A new artifact is private to you. If you share it, those people can read everything in it, **including My notes, My reminders and Data sources**. They cannot change anything, because only the owner can write.
+## Update, or move from the first version
 
-Do not put passwords, keys or customer data in the tracker.
+To update, ask your AI session: "Update Build Tracker. Follow the Update part of its AGENTS.md." Your data stays.
+
+The first version was a Claude page with one project. Open it, use **More > Export backup**, then open that file here with **More > Open a backup**. It becomes a new build. If you renamed the status words in the old version, those releases show as Not started, with the old word in their notes. Your own prompt texts and builder settings from `settings.js` do not move.
+
+## Use it on a phone
+
+If you have a claude.ai account, Claude can publish the same page as a private artifact. Codex cannot read that copy. See [docs/CLAUDE-PAGE.md](docs/CLAUDE-PAGE.md).
+
+## Problems
+
+Run `node tracker.js check`. It says what is wrong. `node tracker.js help` lists every command.
 
 ## License
 
-[MIT](LICENSE). You can use, change and share it.
+[MIT](LICENSE)
